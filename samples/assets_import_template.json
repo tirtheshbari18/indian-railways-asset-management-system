@@ -1,0 +1,41 @@
+{
+  "provenance_notice": "SYNTHETIC_DEMO_TEMPLATE - Do not treat as official Indian Railways inventory.",
+  "assets": [
+    {
+      "asset_code": "DEMO-BRG-401",
+      "name": "Steel Girder Overbridge Span 4 (Demo)",
+      "category_code": "BRG",
+      "location_code": "LOC-MAS-DEMO",
+      "owner_department": "Civil Engineering (Bridges)",
+      "status": "ACTIVE",
+      "condition": "GOOD",
+      "manufacturer": "Synthetic Bridge Fabricators",
+      "model_number": "SBF-OWG-32M",
+      "serial_number": "SN-DEMO-BRG-401",
+      "installation_date": "2015-08-12",
+      "warranty_expiry": "2025-08-12",
+      "acquisition_cost_inr": 45000000,
+      "expected_lifespan_years": 60,
+      "is_safety_critical_inventory": true,
+      "notes": "Demo JSON template entry for bridge infrastructure record."
+    },
+    {
+      "asset_code": "DEMO-TRK-502",
+      "name": "60kg Rail Turnout Assembly 1-in-12 (Demo)",
+      "category_code": "TRK",
+      "location_code": "LOC-SBC-DEMO",
+      "owner_department": "Permanent Way / Track",
+      "status": "ACTIVE",
+      "condition": "FAIR",
+      "manufacturer": "Synthetic Rail Mills",
+      "model_number": "SRM-TO-112",
+      "serial_number": "SN-DEMO-TRK-502",
+      "installation_date": "2022-01-25",
+      "warranty_expiry": "2027-01-25",
+      "acquisition_cost_inr": 2400000,
+      "expected_lifespan_years": 12,
+      "is_safety_critical_inventory": true,
+      "notes": "Demo JSON template entry for track component."
+    }
+  ]
+}

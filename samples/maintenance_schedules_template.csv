@@ -1,0 +1,3 @@
+asset_code,title,frequency_days,next_due_date,estimated_cost_inr,checklist_notes,is_active
+DEMO-BLD-101,Quarterly Structural & Roof Waterproofing Check,90,2027-01-15,25000,"Inspect drainage, expansion joints, and concourse lighting fixtures",true
+DEMO-SIG-204,Monthly Point Machine Physical Housing & Seal Inspection (Record Only),30,2026-12-20,8500,"Inventory & external housing check only; no interlocking modification",true
