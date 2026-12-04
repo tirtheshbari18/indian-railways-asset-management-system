@@ -160,17 +160,17 @@ Frontend App: `http://localhost:5173` (Vite proxies `/api` to `http://127.0.0.1:
 
 ---
 
-## Deploy on Vercel (Full-Stack: React Frontend + FastAPI Serverless)
+## Deploy on Vercel (Multi-Service Project: Vite Frontend + FastAPI Backend)
 
-This repository is pre-configured for **zero-error Vercel deployment** via `vercel.json`, `api/index.py`, and root `requirements.txt`:
+This repository is configured for **Vercel Services** via `vercel.json` (`frontend` Vite service + `backend` FastAPI service):
 
 1. Push/import this repository in the **Vercel Dashboard** (`New Project` -> import `tirtheshbari18/indian-railways-asset-management-system`).
-2. Keep **Root Directory** as `.` (repo root) and **Framework Preset** as `Other` (Vercel automatically reads `vercel.json` to build `frontend/` into `frontend/dist` and deploy `api/index.py` as a Python Serverless Function).
+2. Keep **Root Directory** as `.` (repo root). Vercel reads `vercel.json` to build `frontend` (`framework: "vite"`) and `backend` (`framework: "fastapi"`, `entrypoint: "app.main:app"`) independently, routing `/api/*`, `/docs`, and `/openapi.json` to `backend` and `/(.*)` to `frontend`.
 3. Add recommended Environment Variables in Vercel Project Settings:
    - `JWT_SECRET_KEY`: a strong random 32+ character string
    - `SEED_DEMO_DATA`: `true`
    - `DATABASE_URL` *(optional for persistent production data)*: PostgreSQL URL from Neon, Supabase, or Vercel Postgres (e.g. `postgresql://...` — automatically normalized to `postgresql+psycopg://...`). If omitted, the serverless app safely falls back to `/tmp/rams.db` with auto-seeded demo data on cold start.
-4. Click **Deploy**. Both the React UI and `/api/v1/*` + `/docs` will serve on the same Vercel domain with zero CORS issues.
+4. Test locally with `vercel dev` (runs both services together under one port) or click **Deploy** in Vercel.
 
 ---
 
