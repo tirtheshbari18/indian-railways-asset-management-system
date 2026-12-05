@@ -16,9 +16,15 @@ export const WorkOrdersPage: React.FC = () => {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [statusFilter, setStatusFilter] = useState("");
   const [loading, setLoading] = useState(true);
+  const [busyWoId, setBusyWoId] = useState<number | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+
   const [completingWo, setCompletingWo] = useState<WorkOrder | null>(null);
+  const [completeError, setCompleteError] = useState<string | null>(null);
+  const [completing, setCompleting] = useState(false);
   const [completeForm, setCompleteForm] = useState({
     actual_cost_inr: "0",
     completion_notes: "",
@@ -71,9 +77,21 @@ export const WorkOrdersPage: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    setCreateError(null);
+    if (!createForm.asset_id) {
+      setCreateError("Please select an asset.");
+      return;
+    }
+    if (createForm.title.trim().length < 2 || createForm.description.trim().length < 2) {
+      setCreateError("Title and description must each be at least 2 characters.");
+      return;
+    }
+    setCreating(true);
     try {
       await api.createWorkOrder({
         ...createForm,
+        title: createForm.title.trim(),
+        description: createForm.description.trim(),
         asset_id: Number(createForm.asset_id),
         estimated_cost_inr: Number(createForm.estimated_cost_inr || 0),
         due_date: createForm.due_date || null,
@@ -83,33 +101,72 @@ export const WorkOrdersPage: React.FC = () => {
       setCreateForm((prev) => ({ ...prev, title: "", description: "" }));
       await loadData();
     } catch (err) {
-      showToast("error", err instanceof ApiError ? err.detail : "Failed to create work order.");
+      const msg = err instanceof ApiError ? err.detail : "Failed to create work order.";
+      setCreateError(msg);
+      showToast("error", msg);
+    } finally {
+      setCreating(false);
     }
   };
 
-  const runAction = async (fn: () => Promise<unknown>, successMsg: string) => {
+  const runAction = async (woId: number, fn: () => Promise<unknown>, successMsg: string): Promise<boolean> => {
+    if (busyWoId !== null) return false;
+    setBusyWoId(woId);
     try {
       await fn();
       showToast("success", successMsg);
       await loadData();
+      return true;
     } catch (err) {
       showToast("error", err instanceof ApiError ? err.detail : "Action failed.");
+      return false;
+    } finally {
+      setBusyWoId(null);
     }
   };
 
   const handleCompleteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!completingWo) return;
-    await runAction(
-      () =>
-        api.completeWorkOrder(completingWo.id, {
-          actual_cost_inr: Number(completeForm.actual_cost_inr || 0),
-          completion_notes: completeForm.completion_notes.trim(),
-          asset_condition_after: completeForm.asset_condition_after,
-        }),
-      `Work order ${completingWo.wo_number} marked COMPLETED.`,
-    );
-    setCompletingWo(null);
+    setCompleteError(null);
+
+    const trimmedNotes = completeForm.completion_notes.trim();
+    const parsedCost = Number(completeForm.actual_cost_inr || 0);
+    if (Number.isNaN(parsedCost) || parsedCost < 0) {
+      setCompleteError("Actual cost must be a non-negative number.");
+      return;
+    }
+    if (!trimmedNotes) {
+      setCompleteError("Please enter completion notes.");
+      return;
+    }
+
+    setCompleting(true);
+    try {
+      await api.completeWorkOrder(completingWo.id, {
+        actual_cost_inr: parsedCost,
+        completion_notes: trimmedNotes,
+        asset_condition_after: completeForm.asset_condition_after || undefined,
+      });
+      showToast("success", `Work order ${completingWo.wo_number} marked COMPLETED.`);
+      setCompletingWo(null);
+      await loadData();
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.detail : "Failed to complete work order.";
+      setCompleteError(msg);
+      showToast("error", msg);
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    try {
+      await api.exportWorkOrdersCsv();
+      showToast("success", "Exported work orders CSV.");
+    } catch (err) {
+      showToast("error", err instanceof ApiError ? err.detail : "Failed to export work orders.");
+    }
   };
 
   return (
@@ -141,7 +198,7 @@ export const WorkOrdersPage: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => api.exportWorkOrdersCsv()}
+            onClick={handleExportCsv}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Download className="h-3.5 w-3.5" />
@@ -151,7 +208,10 @@ export const WorkOrdersPage: React.FC = () => {
           {canCreate && (
             <button
               type="button"
-              onClick={() => setShowCreate(true)}
+              onClick={() => {
+                setCreateError(null);
+                setShowCreate(true);
+              }}
               className="inline-flex items-center gap-1.5 rounded-lg bg-rail-navy px-3.5 py-2 text-xs font-semibold text-white hover:bg-rail-steel"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -169,6 +229,7 @@ export const WorkOrdersPage: React.FC = () => {
         <div className="space-y-3">
           {workOrders.map((wo) => {
             const asset = assetMap.get(wo.asset_id);
+            const isBusy = busyWoId === wo.id;
             return (
               <div
                 key={wo.id}
@@ -205,10 +266,13 @@ export const WorkOrdersPage: React.FC = () => {
                   {(wo.status === "DRAFT" || wo.status === "REJECTED") && canCreate && (
                     <button
                       type="button"
-                      onClick={() => runAction(() => api.submitWorkOrder(wo.id), `Submitted ${wo.wo_number}`)}
-                      className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void runAction(wo.id, () => api.submitWorkOrder(wo.id), `Submitted ${wo.wo_number}`)
+                      }
+                      className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60"
                     >
-                      Submit for Approval
+                      {isBusy ? "Submitting..." : "Submit for Approval"}
                     </button>
                   )}
 
@@ -217,26 +281,30 @@ export const WorkOrdersPage: React.FC = () => {
                       <>
                         <button
                           type="button"
+                          disabled={isBusy}
                           onClick={() =>
-                            runAction(
+                            void runAction(
+                              wo.id,
                               () => api.approveWorkOrder(wo.id, "APPROVE", "Approved via RAMS console"),
                               `Approved ${wo.wo_number}`,
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                         >
                           <Check className="h-3.5 w-3.5" />
-                          Approve
+                          {isBusy ? "Saving..." : "Approve"}
                         </button>
                         <button
                           type="button"
+                          disabled={isBusy}
                           onClick={() =>
-                            runAction(
+                            void runAction(
+                              wo.id,
                               () => api.approveWorkOrder(wo.id, "REJECT", "Returned for revision"),
                               `Rejected ${wo.wo_number}`,
                             )
                           }
-                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                          className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
                         >
                           <X className="h-3.5 w-3.5" />
                           Reject
@@ -252,26 +320,31 @@ export const WorkOrdersPage: React.FC = () => {
                   {wo.status === "APPROVED" && canExecute && (
                     <button
                       type="button"
-                      onClick={() => runAction(() => api.startWorkOrder(wo.id), `Started ${wo.wo_number}`)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void runAction(wo.id, () => api.startWorkOrder(wo.id), `Started ${wo.wo_number}`)
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60"
                     >
                       <Play className="h-3.5 w-3.5" />
-                      Start Work
+                      {isBusy ? "Starting..." : "Start Work"}
                     </button>
                   )}
 
                   {(wo.status === "APPROVED" || wo.status === "IN_PROGRESS") && canExecute && (
                     <button
                       type="button"
+                      disabled={isBusy}
                       onClick={() => {
+                        setCompleteError(null);
                         setCompletingWo(wo);
                         setCompleteForm({
-                          actual_cost_inr: String(wo.estimated_cost_inr || 0),
+                          actual_cost_inr: String(wo.estimated_cost_inr ?? 0),
                           completion_notes: "",
-                          asset_condition_after: "GOOD",
+                          asset_condition_after: asset?.condition || "GOOD",
                         });
                       }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                     >
                       <Check className="h-3.5 w-3.5" />
                       Complete
@@ -281,11 +354,14 @@ export const WorkOrdersPage: React.FC = () => {
                   {wo.status === "COMPLETED" && canApprove && (
                     <button
                       type="button"
-                      onClick={() => runAction(() => api.closeWorkOrder(wo.id), `Closed ${wo.wo_number}`)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
+                      disabled={isBusy}
+                      onClick={() =>
+                        void runAction(wo.id, () => api.closeWorkOrder(wo.id), `Closed ${wo.wo_number}`)
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700 disabled:opacity-60"
                     >
                       <ShieldCheck className="h-3.5 w-3.5" />
-                      Supervisor Close
+                      {isBusy ? "Closing..." : "Supervisor Close"}
                     </button>
                   )}
                 </div>
@@ -365,6 +441,7 @@ export const WorkOrdersPage: React.FC = () => {
                   <input
                     type="number"
                     min={0}
+                    step="any"
                     value={createForm.estimated_cost_inr}
                     onChange={(e) => setCreateForm({ ...createForm, estimated_cost_inr: e.target.value })}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2"
@@ -398,6 +475,11 @@ export const WorkOrdersPage: React.FC = () => {
                 />
                 Submit immediately for Supervisor approval
               </label>
+              {createError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+                  {createError}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -408,9 +490,10 @@ export const WorkOrdersPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-rail-navy px-4 py-2 font-semibold text-white hover:bg-rail-steel"
+                  disabled={creating}
+                  className="rounded-lg bg-rail-navy px-4 py-2 font-semibold text-white hover:bg-rail-steel disabled:opacity-60"
                 >
-                  Create Work Order
+                  {creating ? "Creating..." : "Create Work Order"}
                 </button>
               </div>
             </form>
@@ -434,6 +517,7 @@ export const WorkOrdersPage: React.FC = () => {
                 <input
                   type="number"
                   min={0}
+                  step="any"
                   required
                   value={completeForm.actual_cost_inr}
                   onChange={(e) => setCompleteForm({ ...completeForm, actual_cost_inr: e.target.value })}
@@ -459,11 +543,17 @@ export const WorkOrdersPage: React.FC = () => {
                 <textarea
                   rows={3}
                   required
+                  placeholder="Describe work completed, parts replaced, or verification readings..."
                   value={completeForm.completion_notes}
                   onChange={(e) => setCompleteForm({ ...completeForm, completion_notes: e.target.value })}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
                 />
               </div>
+              {completeError && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">
+                  {completeError}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -474,9 +564,10 @@ export const WorkOrdersPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700"
+                  disabled={completing}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
                 >
-                  Mark Completed
+                  {completing ? "Saving..." : "Mark Completed"}
                 </button>
               </div>
             </form>

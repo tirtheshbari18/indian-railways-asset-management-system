@@ -315,8 +315,8 @@ class WorkOrderCreate(BaseModel):
     asset_id: int = Field(..., gt=0)
     defect_id: Optional[int] = Field(default=None, gt=0)
     schedule_id: Optional[int] = Field(default=None, gt=0)
-    title: str = Field(..., min_length=3, max_length=200)
-    description: str = Field(..., min_length=5)
+    title: str = Field(..., min_length=2, max_length=200)
+    description: str = Field(..., min_length=2)
     work_type: WorkOrderType = "CORRECTIVE"
     priority: WorkOrderPriorityType = "MEDIUM"
     estimated_cost_inr: float = Field(default=0.0, ge=0.0)
@@ -332,7 +332,7 @@ class WorkOrderApprovalRequest(BaseModel):
 
 class WorkOrderCompleteRequest(BaseModel):
     actual_cost_inr: float = Field(..., ge=0.0)
-    completion_notes: str = Field(..., min_length=3)
+    completion_notes: str = Field(..., min_length=1)
     asset_condition_after: Optional[AssetConditionType] = None
 
 
