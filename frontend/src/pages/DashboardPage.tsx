@@ -24,6 +24,22 @@ function formatInr(amount: number): string {
   }).format(amount);
 }
 
+/** Allocate integer percentages summing to 100 via Largest Remainder Method. */
+export function computeNormalizedPercentages(counts: number[], total: number): number[] {
+  if (total <= 0) return counts.map(() => 0);
+  const exacts = counts.map((c) => (c / total) * 100);
+  const floors = exacts.map((v) => Math.floor(v));
+  const remaining = 100 - floors.reduce((acc, v) => acc + v, 0);
+  const order = exacts
+    .map((v, idx) => ({ idx, rem: v - floors[idx] }))
+    .sort((a, b) => (b.rem !== a.rem ? b.rem - a.rem : a.idx - b.idx));
+  const result = [...floors];
+  for (let i = 0; i < remaining && i < order.length; i++) {
+    result[order[i].idx] += 1;
+  }
+  return result;
+}
+
 export const DashboardPage: React.FC = () => {
   const { showToast } = useToast();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
@@ -125,6 +141,8 @@ export const DashboardPage: React.FC = () => {
   ];
 
   const conditions = ["EXCELLENT", "GOOD", "FAIR", "POOR", "CRITICAL"];
+  const conditionCounts = conditions.map((c) => summary.condition_breakdown[c] || 0);
+  const conditionPcts = computeNormalizedPercentages(conditionCounts, summary.total_assets);
 
   return (
     <div className="space-y-6">
@@ -179,9 +197,9 @@ export const DashboardPage: React.FC = () => {
             Asset Condition Distribution
           </h3>
           <div className="space-y-3">
-            {conditions.map((cond) => {
-              const count = summary.condition_breakdown[cond] || 0;
-              const pct = summary.total_assets ? Math.round((count / summary.total_assets) * 100) : 0;
+            {conditions.map((cond, idx) => {
+              const count = conditionCounts[idx];
+              const pct = conditionPcts[idx];
               return (
                 <div key={cond}>
                   <div className="flex items-center justify-between text-xs mb-1">
