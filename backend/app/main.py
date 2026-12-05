@@ -31,7 +31,10 @@ logger = logging.getLogger("rams")
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    ensure_db_initialized()
+    try:
+        ensure_db_initialized()
+    except Exception as exc:
+        logger.warning("Deferred DB initialization due to startup error: %s", exc)
     yield
 
 

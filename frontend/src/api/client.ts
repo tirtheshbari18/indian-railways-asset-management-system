@@ -24,16 +24,22 @@ export function setStoredToken(token: string | null): void {
 }
 
 async function parseErrorMessage(res: Response): Promise<string> {
-  try {
-    const data = await res.json();
-    if (typeof data?.detail === "string") return data.detail;
-    if (Array.isArray(data?.detail)) {
-      return data.detail.map((e: { msg?: string; loc?: string[] }) => e.msg || JSON.stringify(e)).join("; ");
+  const raw = await res.text().catch(() => "");
+  if (raw) {
+    try {
+      const data = JSON.parse(raw);
+      if (typeof data?.detail === "string") return data.detail;
+      if (Array.isArray(data?.detail)) {
+        return data.detail
+          .map((e: { msg?: string; loc?: string[] }) => e.msg || JSON.stringify(e))
+          .join("; ");
+      }
+      return JSON.stringify(data);
+    } catch {
+      return raw.slice(0, 300);
     }
-    return JSON.stringify(data);
-  } catch {
-    return res.statusText || `HTTP ${res.status}`;
   }
+  return res.statusText || `HTTP ${res.status}`;
 }
 
 export async function apiFetch<T>(
