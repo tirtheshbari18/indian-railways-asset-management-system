@@ -119,6 +119,7 @@ export const WorkOrdersPage: React.FC = () => {
       return true;
     } catch (err) {
       showToast("error", err instanceof ApiError ? err.detail : "Action failed.");
+      await loadData();
       return false;
     } finally {
       setBusyWoId(null);
@@ -155,6 +156,7 @@ export const WorkOrdersPage: React.FC = () => {
       const msg = err instanceof ApiError ? err.detail : "Failed to complete work order.";
       setCompleteError(msg);
       showToast("error", msg);
+      await loadData();
     } finally {
       setCompleting(false);
     }
@@ -251,7 +253,7 @@ export const WorkOrdersPage: React.FC = () => {
                       Asset: <strong>{asset ? `${asset.asset_code} (${asset.name})` : `#${wo.asset_id}`}</strong>
                     </span>
                     <span>Est: ₹{wo.estimated_cost_inr.toLocaleString("en-IN")}</span>
-                    {wo.actual_cost_inr !== null && (
+                    {wo.actual_cost_inr != null && (
                       <span>Actual: ₹{wo.actual_cost_inr.toLocaleString("en-IN")}</span>
                     )}
                     {wo.due_date && <span>Due: {wo.due_date}</span>}
