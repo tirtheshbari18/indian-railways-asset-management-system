@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timedelta, timezone
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.asset import Asset
@@ -25,6 +26,16 @@ def seed_demo_data(db: Session) -> bool:
     """
     if db.query(User).first() is not None:
         return False
+
+    try:
+        return _populate_demo_data(db)
+    except IntegrityError:
+        # Another concurrent serverless worker seeded demo data first.
+        db.rollback()
+        return False
+
+
+def _populate_demo_data(db: Session) -> bool:
 
     today = date.today()
 

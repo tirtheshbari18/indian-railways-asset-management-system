@@ -208,6 +208,7 @@ docker compose up --build
 ### Backend
 ```powershell
 cd backend
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\ruff.exe check app alembic tests
 .\.venv\Scripts\pytest.exe -v
 ```

@@ -1,9 +1,11 @@
 """FastAPI application entry point for the Railway Asset Management System (RAMS)."""
 
+import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.database import ensure_db_initialized
@@ -23,6 +25,8 @@ from app.routers import (
     users,
     work_orders,
 )
+
+logger = logging.getLogger("rams")
 
 
 @asynccontextmanager
@@ -52,12 +56,24 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(_request: Request, exc: Exception):
+        logger.exception("Unhandled exception in RAMS API: %s", exc)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Internal server error ({type(exc).__name__}): {exc}"},
+        )
+
     @app.get("/api/health", tags=["Health"])
-    def health_check():
+    def health_check(check_db: bool = False):
+        db_scheme = settings.DATABASE_URL.split(":", 1)[0]
+        if check_db:
+            ensure_db_initialized()
         return {
             "status": "ok",
             "app": settings.APP_NAME,
             "environment": settings.APP_ENV,
+            "database_backend": db_scheme,
             "scope_notice": "Asset record-keeping and maintenance planning only.",
         }
 

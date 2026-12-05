@@ -14,16 +14,28 @@ class Base(DeclarativeBase):
     """Base class for all ORM models."""
 
 
-def _make_engine(database_url: str):
-    connect_args = {}
-    if database_url.startswith("sqlite"):
-        # Ensure parent directory exists for file-backed SQLite databases
+def _prepare_sqlite_path(database_url: str) -> str:
+    """Ensure SQLite directory is writable; fall back to /tmp/rams.db if read-only."""
+    if not database_url.startswith("sqlite") or ":memory:" in database_url:
+        return database_url
+    try:
         if ":////" in database_url:
             db_file = "/" + database_url.split(":////", 1)[1]
             Path(db_file).parent.mkdir(parents=True, exist_ok=True)
-        elif ":///" in database_url and ":memory:" not in database_url:
+        elif ":///" in database_url:
             db_file = database_url.split(":///", 1)[1]
             Path(db_file).parent.mkdir(parents=True, exist_ok=True)
+        return database_url
+    except OSError:
+        fallback = Path("/tmp/rams.db")
+        fallback.parent.mkdir(parents=True, exist_ok=True)
+        return "sqlite:////tmp/rams.db"
+
+
+def _make_engine(database_url: str):
+    database_url = _prepare_sqlite_path(database_url)
+    connect_args = {}
+    if database_url.startswith("sqlite"):
         connect_args["check_same_thread"] = False
 
     engine = create_engine(
@@ -38,6 +50,7 @@ def _make_engine(database_url: str):
         def _set_sqlite_pragma(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=5000")
             cursor.close()
 
     return engine
@@ -45,7 +58,13 @@ def _make_engine(database_url: str):
 
 settings = get_settings()
 engine = _make_engine(settings.DATABASE_URL)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
+SessionLocal = sessionmaker(
+    autocommit=False,
+    autoflush=False,
+    expire_on_commit=False,
+    bind=engine,
+    future=True,
+)
 
 _init_lock = threading.Lock()
 _initialized = False
@@ -67,6 +86,9 @@ def ensure_db_initialized() -> None:
             db = SessionLocal()
             try:
                 seed_demo_data(db)
+            except Exception:
+                db.rollback()
+                raise
             finally:
                 db.close()
         _initialized = True

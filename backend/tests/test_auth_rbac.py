@@ -16,6 +16,28 @@ def test_login_and_me_for_seeded_roles(client_and_db):
     assert me.status_code == 200
     assert me.json()["role"] == "SUPERVISOR"
 
+    # Case-insensitive username lookup also succeeds
+    headers_upper = auth_header(client, "SUPERVISOR", "Super@1234")
+    assert "Authorization" in headers_upper
+
+
+def test_settings_blank_database_url_and_seed_idempotency(client_and_db):
+    from app.config import Settings
+    from app.services.seed_service import seed_demo_data
+
+    s = Settings(DATABASE_URL="   ")
+    assert s.DATABASE_URL.startswith("sqlite:///")
+
+    s_pg = Settings(DATABASE_URL="postgres://user:pass@host:5432/db")
+    assert s_pg.DATABASE_URL == "postgresql+psycopg://user:pass@host:5432/db"
+
+    _, SessionLocal = client_and_db
+    db = SessionLocal()
+    try:
+        assert seed_demo_data(db) is False
+    finally:
+        db.close()
+
 
 def test_bad_password_returns_401(client_and_db):
     client, _ = client_and_db

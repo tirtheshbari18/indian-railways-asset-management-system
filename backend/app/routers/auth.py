@@ -1,6 +1,7 @@
 """Authentication endpoints."""
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -16,7 +17,11 @@ router = APIRouter(prefix="/auth", tags=["Authentication"])
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, db: Session = Depends(get_db)):
     """Authenticate with username and password and receive a JWT access token."""
-    user = db.query(User).filter(User.username == payload.username.strip()).first()
+    username_clean = payload.username.strip()
+    user = db.query(User).filter(User.username == username_clean).first()
+    if not user:
+        user = db.query(User).filter(func.lower(User.username) == username_clean.lower()).first()
+
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -42,6 +47,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
         summary=f"User '{user.username}' ({user.role}) signed in.",
     )
     db.commit()
+    db.refresh(user)
     return TokenResponse(access_token=token, user=UserOut.model_validate(user))
 
 

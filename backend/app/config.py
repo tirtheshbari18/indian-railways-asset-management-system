@@ -9,7 +9,19 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-IS_VERCEL = os.getenv("VERCEL") == "1"
+
+
+def is_serverless_env() -> bool:
+    """Detect Vercel/Lambda or any read-only deployment container."""
+    return (
+        os.getenv("VERCEL") in ("1", "true", "TRUE")
+        or bool(os.getenv("VERCEL_ENV"))
+        or bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+        or not os.access(BASE_DIR, os.W_OK)
+    )
+
+
+IS_VERCEL = is_serverless_env()
 
 _DEFAULT_DB_URL = (
     "sqlite:////tmp/rams.db"
@@ -46,14 +58,25 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
     def _normalize_database_url(cls, value: str) -> str:
-        if isinstance(value, str):
-            v = value.strip()
-            if v.startswith("postgres://"):
-                return "postgresql+psycopg://" + v[len("postgres://") :]
-            if v.startswith("postgresql://"):
-                return "postgresql+psycopg://" + v[len("postgresql://") :]
-            return v
-        return value
+        if not isinstance(value, str) or not value.strip():
+            return _DEFAULT_DB_URL
+        v = value.strip()
+        if v.startswith("postgres://"):
+            return "postgresql+psycopg://" + v[len("postgres://") :]
+        if v.startswith("postgresql://"):
+            return "postgresql+psycopg://" + v[len("postgresql://") :]
+        if IS_VERCEL and v.startswith("sqlite:///./"):
+            return "sqlite:////tmp/rams.db"
+        return v
+
+    @field_validator("UPLOAD_DIR", mode="before")
+    @classmethod
+    def _normalize_upload_dir(cls, value: str) -> str:
+        if not isinstance(value, str) or not value.strip():
+            return _DEFAULT_UPLOAD_DIR
+        if IS_VERCEL and value.strip().startswith("./"):
+            return "/tmp/rams_uploads"
+        return value.strip()
 
     @property
     def cors_origin_list(self) -> List[str]:
@@ -62,8 +85,13 @@ class Settings(BaseSettings):
     @property
     def upload_path(self) -> Path:
         p = Path(self.UPLOAD_DIR)
-        p.mkdir(parents=True, exist_ok=True)
-        return p
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+            return p
+        except OSError:
+            fallback = Path("/tmp/rams_uploads")
+            fallback.mkdir(parents=True, exist_ok=True)
+            return fallback
 
 
 @lru_cache
